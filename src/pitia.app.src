@@ -1,0 +1,8 @@
+{application, pitia, [
+    {description, "TLA+ model-based testing for Erlang and Elixir"},
+    {vsn, "0.1.0"},
+    {modules, []},
+    {registered, []},
+    {applications, [kernel, stdlib]},
+    {env, []}
+]}.
