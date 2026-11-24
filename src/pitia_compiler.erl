@@ -25,6 +25,10 @@ compile(AST, Options) ->
     InitExpr = resolve(maps:get(body, InitDef), AST, #{}, [Init]),
     NextExpr = next(maps:get(body, NextDef), AST, #{}, [Next]),
     Invs = [{N, expand(N, [], AST, [], #{})} || N <- maps:get(invariants, Options, [])],
+    Monitors = lists:append([
+        pitia_monitor:compile(N, expand(N, [], AST, [], #{}), Vars)
+     || N <- maps:get(properties, Options, [])
+    ]),
     pitia_model:prepare(#{
         name => maps:get(name, AST),
         variables => Vars,
@@ -32,6 +36,7 @@ compile(AST, Options) ->
         init => InitExpr,
         next => NextExpr,
         invariants => Invs,
+        monitors => Monitors,
         max_choices => maps:get(max_choices, Options, 1000)
     }).
 
@@ -49,6 +54,10 @@ next({call, Name, Args, L}, AST, Env, Stack) ->
 next(E, _, _, _) ->
     fail(pitia_eval:location(E), unsupported_next).
 
+resolve({always, E, L}, AST, Env, Stack) ->
+    {always, resolve(E, AST, Env, Stack), L};
+resolve({box, E, Subscript, L}, AST, Env, Stack) ->
+    {box, resolve(E, AST, Env, Stack), resolve(Subscript, AST, Env, Stack), L};
 resolve({lit, _, _} = E, _, _, _) ->
     E;
 resolve({name, Name, L}, AST, Env, Stack) ->

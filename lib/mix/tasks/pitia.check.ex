@@ -17,7 +17,14 @@ defmodule Mix.Tasks.Pitia.Check do
 
     {opts, positional, invalid} =
       OptionParser.parse(args,
-        strict: [constant: :keep, invariant: :keep, numtests: :integer]
+        strict: [
+          constant: :keep,
+          invariant: :keep,
+          property: :keep,
+          parallel: :boolean,
+          timeout: :integer,
+          numtests: :integer
+        ]
       )
 
     unless invalid == [] and length(positional) == 2 do
@@ -46,9 +53,22 @@ defmodule Mix.Tasks.Pitia.Check do
       end
 
     model =
-      Pitia.compile!(file, constants: constants, invariants: Keyword.get_values(opts, :invariant))
+      Pitia.compile!(file,
+        constants: constants,
+        invariants: Keyword.get_values(opts, :invariant),
+        properties: Keyword.get_values(opts, :property)
+      )
 
-    unless Pitia.check(model, adapter, numtests: Keyword.get(opts, :numtests, 100)) == true do
+    execution =
+      if Keyword.get(opts, :parallel, false) do
+        [mode: :parallel, timeout: Keyword.get(opts, :timeout, 5000)]
+      else
+        if Keyword.has_key?(opts, :timeout), do: Mix.raise("--timeout requires --parallel")
+        [mode: :sequential]
+      end
+
+    unless Pitia.check(model, adapter, execution, numtests: Keyword.get(opts, :numtests, 100)) ==
+             true do
       Mix.raise("Pitia found a counterexample")
     end
 

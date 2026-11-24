@@ -16,8 +16,8 @@ The native lexer, parser, compiler, and evaluator are written in Erlang. Both
 language APIs use the same model and execution engine. PropEr is supplied by the
 calling project; Pitia itself uses it only in its test profile.
 
-> **Status:** initial 0.1.0 implementation. This is a bounded, sequential
-> model-based testing tool, not a complete TLA+ implementation or model checker.
+> **Status:** initial 0.1.0 implementation. This is a bounded model-based testing tool
+> with sequential and parallel execution, not a complete TLA+ implementation or model checker.
 > The API and supported language subset may change before 1.0. Not yet published to Hex.
 
 ---
@@ -133,7 +133,7 @@ Implement the `pitia_adapter` behaviour to connect actions to a real system:
 | `call(Handle, Action, Args)` | Execute one named action and return its result. |
 | `observe(Handle)` | Return a map with binary/string keys for all model state variables. Extra keys are ignored. |
 | `stop(Handle)` | Clean up the system. Called after successful startup, including failures and shrinking. |
-| `postcondition(Before, Action, Args, Result, After)` | Optional: check API return values in addition to automatic state comparison. |
+| `postcondition(Before, Action, Args, Result, After)` | Required in parallel mode, optional in sequential mode: check API return values in addition to automatic state comparison. |
 
 Action names are binaries in Erlang and strings in Elixir, preserving TLA+ case.
 State maps also use binary/string keys. Use lists for TLA+ sequences, integers for
@@ -211,6 +211,89 @@ The adapter must be compiled and available on the code path. CLI constants are
 integers; use the library API for other values. A compilation error, invalid
 option, or counterexample makes the task fail.
 
+## Parallel execution
+
+Use the same model with a sequential prefix followed by two concurrent workers:
+
+```erlang
+true = pitia:check(Model, counter_adapter, #{mode => parallel},
+                   [{numtests, 200}, {max_size, 20}]).
+```
+
+```elixir
+assert Pitia.check(model, CounterAdapter, [mode: :parallel], numtests: 200)
+# Or pass Pitia.property(model, CounterAdapter, mode: :parallel) to PropEr.
+```
+
+Parallel adapters **must** implement a pure `postcondition/5` that checks each
+return value against the proposed before/after states. Pitia may call it repeatedly
+while searching possible orderings. Calls share a handle and must be safe to invoke
+from different processes. `start/1` receives `mode: parallel` in its context.
+
+Pitia observes the system before execution and after all commands finish. It does
+not take potentially inconsistent snapshots between concurrent calls. A passing run
+requires one serialization preserving each worker's order that satisfies return
+contracts, invariants, temporal safety monitors, and the observed final state.
+This checks serializability at the adapter's operation boundary; it does not enforce
+real-time ordering between workers or inspect transient internal states.
+
+Execution options are `mode` (default `sequential`), and, in parallel mode,
+`timeout` (default 5000 milliseconds) and `max_serializations` (default 10000
+candidate search steps, not complete histories). The timeout bounds execution
+and checking after adapter startup. Adapter startup and shutdown must terminate
+on their own. On timeout, Pitia stops execution workers before stopping the adapter.
+A search-budget limit reports `inconclusive`; a property requires `ok` to pass.
+
+PropEr shrinks the prefix and worker commands. Convert its counterexample for replay:
+
+```elixir
+[raw] = :proper.counterexample()
+testcase = Pitia.parallel_actions(raw)
+Pitia.replay_parallel(model, CounterAdapter, testcase, timeout: 5000)
+# testcase = %{prefix: [], workers: [[{"Increment", []}], [{"Increment", []}]]}
+```
+
+Replay preserves actions and each worker's order, but the BEAM schedule remains
+nondeterministic. There is no controlled scheduler or schedule replay yet. The
+regression suite includes a faulty counter whose lost update shrinks to two calls,
+a correct atomic counter, and concurrent queue producers.
+
+## Temporal safety
+
+Select temporal definitions explicitly using the `properties` compilation option:
+
+```tla
+NonNegative == [](count >= 0)
+Monotonic == [][count' >= count]_count
+```
+
+```elixir
+model = Pitia.compile!("spec/Counter.tla", properties: ["NonNegative", "Monotonic"])
+assert Pitia.check(model, CounterAdapter, [mode: :parallel], numtests: 100)
+Pitia.monitor(model, [%{"count" => 0}, %{"count" => 2}, %{"count" => 1}])
+# %{status: :violated, index: 2, failures: [...], ...}
+```
+
+Supported formulas are `[]P` for state predicates, `[][A]_vars` for action
+predicates, and conjunctions of these formulas. Action predicates can use primed
+state expressions and `UNCHANGED`. The subscript is a state variable or tuple of
+variables, optionally through an operator alias. Boxed actions permit stuttering:
+if the subscript variables do not change, the action formula holds.
+
+Selected monitors run automatically during sequential and parallel tests.
+`monitor/2` also checks explicit finite traces without PropEr: every state must
+provide all model variables. It checks only selected properties, not whether the
+trace begins in `Init` or follows `Next`. Indices start at zero. Results are
+`prefix_safe`, `violated`, `inconclusive` for an empty trace, or `error` for invalid
+input. `prefix_safe` says nothing about an unobserved infinite suffix.
+
+The Mix task supports the same options:
+
+```sh
+MIX_ENV=test mix pitia.check spec/Counter.tla CounterAdapter \
+  --parallel --timeout 5000 --property NonNegative --property Monotonic
+```
+
 ## API and diagnostics
 
 | Erlang | Elixir | Result |
@@ -220,9 +303,14 @@ option, or counterexample makes the task fail.
 | `pitia:compile_source(Source, Options)` | `Pitia.compile_source(source, options)` | Compile a source binary/string |
 | `pitia:property(Model, Adapter)` | `Pitia.property(model, adapter)` | A normal PropEr property |
 | `pitia:check(Model, Adapter, Options)` | `Pitia.check(model, adapter, options)` | PropEr's result; assert it is exactly `true` |
+| `pitia:property(Model, Adapter, Execution)` | `Pitia.property(model, adapter, execution)` | Property with an execution mode |
+| `pitia:check(Model, Adapter, Execution, Options)` | `Pitia.check(model, adapter, execution, options)` | Check with execution and PropEr options |
+| `pitia:monitor(Model, States)` | `Pitia.monitor(model, states)` | Temporal safety report for a finite trace |
+| `pitia:replay_parallel(Model, Adapter, Testcase)` | `Pitia.replay_parallel(model, adapter, testcase)` | Parallel report; optional fourth argument supplies execution limits |
+| `pitia:parallel_actions(Testcase)` | `Pitia.parallel_actions(testcase)` | Public replay data from a raw PropEr parallel testcase |
 | `pitia:replay(Model, Adapter, Actions)` | `Pitia.replay(model, adapter, actions)` | Execution report with status and failure details |
 
-Compilation options are `constants`, `invariants`, `init` (default `Init`), `next`
+Compilation options are `constants`, `invariants`, `properties`, `init` (default `Init`), `next`
 (default `Next`), `max_choices` (default 1000), and `file` (diagnostic label).
 Unknown options fail. `max_choices` bounds candidate enumeration per state; it is
 not a trace length limit. Pass PropEr's `max_size` to control generated sequences.
@@ -257,6 +345,7 @@ failure to three commands, and replay those commands against both implementation
 - Deterministic initial assignments and deterministic action updates, including `UNCHANGED`.
 - `Next` as named actions, disjunctions, and bounded existential choices such as
   `\E x \in 0..3 : Enqueue(x)`.
+- Selected temporal safety properties: `[]P`, `[][A]_vars`, and their conjunctions.
 - Line comments and nested block comments, with file/line/column diagnostics.
 
 Parenthesize nested conjunction/disjunction lists and quantified branches: this
@@ -265,13 +354,14 @@ At a terminal state, Pitia generates observation-only stuttering; it does not
 report that state as a model-checker deadlock. Input choices can be nondeterministic,
 but one action and concrete argument list must predict one next state.
 
-Not supported yet: temporal specifications (`Spec`, `[]`, `<>`, fairness),
-liveness checking, PlusCal, `.cfg` files, user-module imports/instances,
-`LET/IN`, recursive operators, records, general functions, comprehensions,
-unbounded quantification, relational/implicit updates, or parallel histories.
-Unsupported syntax is rejected, including temporal syntax in unused definitions.
-Supply a test-oriented module containing the supported `Init`, `Next`, actions,
-helpers, and selected invariants.
+Not supported yet: complete temporal specifications (`Spec` interpretation),
+eventuality (`<>`), leads-to, fairness, liveness checking, PlusCal, `.cfg` files,
+user-module imports/instances, `LET/IN`, recursive operators, records, general
+functions, comprehensions, unbounded quantification, or relational/implicit updates.
+Unsupported syntax is rejected even in unused definitions. Parsing a definition
+containing supported temporal syntax does not select it for execution: supply
+`Init`, `Next`, and explicit `invariants`/`properties` options. Pitia does not infer
+fairness assumptions or transition relations from `Spec`.
 
 Pitia tests finite sampled executions of an implementation. It does not prove
 refinement, safety for all executions, or fairness/liveness properties.
@@ -282,7 +372,8 @@ refinement, safety for all executions, or fairness/liveness properties.
 .tla source
     -> pitia_lexer -> pitia_parser -> pitia_compiler
     -> immutable model (guards, arguments, simultaneous updates)
-    -> pitia_statem + pitia_adapter -> PropEr
+    -> pitia_statem / pitia_parallel + pitia_adapter -> PropEr
+    -> pitia_monitor (temporal safety) + pitia_serial (parallel witnesses)
     -> EUnit / Common Test / ExUnit
 ```
 

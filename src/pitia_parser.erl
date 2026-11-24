@@ -82,6 +82,13 @@ prefix([{id, Name, L}, {symbol, <<"(">>, _} | Rest]) ->
     {{call, Name, Args, L}, Tail};
 prefix([{id, Name, L} | Rest]) ->
     {{name, Name, L}, Rest};
+prefix([{symbol, <<"[]">>, L} | Rest]) ->
+    {E, Tail} = expression(Rest, 60),
+    {{always, E, L}, Tail};
+prefix([{symbol, <<"[">>, L} | Rest]) ->
+    {E, R1} = expression(Rest, 0),
+    {Subscript, R2} = subscript(expect(<<"]">>, R1)),
+    {{box, E, Subscript, L}, R2};
 prefix([{symbol, <<"(">>, _} | Rest]) ->
     {E, Tail} = expression(Rest, 0),
     {E, expect(<<")">>, Tail)};
@@ -169,3 +176,10 @@ token_value({_, V, _}) -> V;
 token_value({eof, _}) -> eof.
 token_location(T) -> element(tuple_size(T), T).
 fail(L, Reason) -> error({pitia, L#{kind => syntax_error, reason => Reason}}).
+
+subscript([{id, <<"_">>, _} | Rest]) ->
+    expression(Rest, 60);
+subscript([{id, <<"_", Name/binary>>, L} | Rest]) when byte_size(Name) > 0 ->
+    {{name, Name, L}, Rest};
+subscript([T | _]) ->
+    fail(token_location(T), expected_action_subscript).

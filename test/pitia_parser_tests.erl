@@ -92,7 +92,7 @@ recursive_operator_test() ->
 
 reject_temporal_test() ->
     ?assertMatch(
-        {error, #{kind := syntax_error, line := 6}},
+        {error, #{kind := unsupported_spec, line := 6}},
         compile(<<"Init == x = 0\nStep == x' = x\nNext == []Step">>)
     ).
 

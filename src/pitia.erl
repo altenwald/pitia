@@ -1,6 +1,15 @@
 %% Public Erlang API. Compilation is pure Erlang; PropEr is supplied by the caller.
 -module(pitia).
--export([compile/1, compile/2, compile_source/2, property/2, check/3, replay/3]).
+-export([
+    compile/1, compile/2,
+    compile_source/2,
+    property/2, property/3,
+    check/3, check/4,
+    replay/3,
+    replay_parallel/3, replay_parallel/4,
+    parallel_actions/1,
+    monitor/2
+]).
 -export_type([model/0, diagnostic/0]).
 -type model() :: map().
 -type diagnostic() :: map().
@@ -32,9 +41,19 @@ compile_source(Source, Options0) ->
     end.
 
 -spec property(model(), module()) -> term().
-property(#{format := pitia_v1} = Model, Adapter) ->
+property(Model, Adapter) -> property(Model, Adapter, #{}).
+
+-spec property(model(), module(), map()) -> term().
+property(#{format := pitia_v1} = Model, Adapter, Options) ->
     ensure_proper(),
-    pitia_statem:property(Model, Adapter).
+    case maps:get(mode, Options, sequential) of
+        sequential when map_size(Options) =:= 0; Options =:= #{mode => sequential} ->
+            pitia_statem:property(Model, Adapter);
+        parallel ->
+            pitia_parallel:property(Model, Adapter, maps:remove(mode, Options));
+        _ ->
+            error({invalid_execution_options, Options})
+    end.
 
 -spec check(model(), module(), list()) -> term().
 check(Model, Adapter, Options) -> proper:quickcheck(property(Model, Adapter), Options).
@@ -44,6 +63,24 @@ replay(Model, Adapter, Actions) ->
     ensure_proper(),
     pitia_statem:replay(Model, Adapter, Actions).
 
+-spec check(model(), module(), map(), list()) -> term().
+check(Model, Adapter, Execution, Options) ->
+    proper:quickcheck(property(Model, Adapter, Execution), Options).
+
+-spec replay_parallel(model(), module(), map()) -> map().
+replay_parallel(Model, Adapter, Testcase) -> replay_parallel(Model, Adapter, Testcase, #{}).
+
+-spec replay_parallel(model(), module(), map(), map()) -> map().
+replay_parallel(Model, Adapter, Testcase, Options) ->
+    ensure_proper(),
+    pitia_parallel:replay(Model, Adapter, Testcase, Options).
+
+-spec parallel_actions(term()) -> map().
+parallel_actions(Testcase) -> pitia_parallel:actions(Testcase).
+
+-spec monitor(model(), [map()]) -> map().
+monitor(Model, States) -> pitia_monitor:trace(Model, States).
+
 ensure_proper() ->
     case code:ensure_loaded(proper) of
         {module, proper} -> ok;
@@ -51,7 +88,7 @@ ensure_proper() ->
     end.
 
 options(Options) ->
-    Allowed = [constants, invariants, init, next, max_choices, file],
+    Allowed = [constants, invariants, properties, init, next, max_choices, file],
     [
         error({pitia, #{kind => invalid_option, reason => K}})
      || K <- maps:keys(Options), not lists:member(K, Allowed)
@@ -67,7 +104,8 @@ options(Options) ->
         constants => Constants,
         init => name(maps:get(init, Options, <<"Init">>)),
         next => name(maps:get(next, Options, <<"Next">>)),
-        invariants => [name(N) || N <- maps:get(invariants, Options, [])]
+        invariants => [name(N) || N <- maps:get(invariants, Options, [])],
+        properties => [name(N) || N <- maps:get(properties, Options, [])]
     }.
 
 name(N) when is_atom(N) -> atom_to_binary(N, utf8);

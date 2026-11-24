@@ -8,6 +8,7 @@
 -callback observe(term()) -> state().
 -callback stop(term()) -> term().
 -callback postcondition(state(), binary(), [term()], term(), state()) -> boolean().
+%% Optional only for sequential execution; parallel checking requires a pure contract.
 -optional_callbacks([postcondition/5]).
 
 start(Adapter, Context) -> Adapter:start(Context).

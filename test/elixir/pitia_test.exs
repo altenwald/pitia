@@ -34,6 +34,31 @@ defmodule PitiaTest do
     assert Pitia.check(model, :pitia_queue, [:quiet, numtests: 50])
   end
 
+  test "parallel execution shares the engine and exposes replay" do
+    model =
+      Pitia.compile!(Path.expand("../fixtures/Counter.tla", __DIR__),
+        properties: ["NonNegative", "Monotonic"]
+      )
+
+    assert Pitia.check(model, :pitia_counter, [mode: :parallel], [:quiet, numtests: 30])
+
+    assert :proper.quickcheck(
+             Pitia.property(model, :pitia_counter, mode: :parallel),
+             [:quiet, numtests: 10]
+           )
+
+    assert %{status: :ok, final: %{"count" => 2}} =
+             Pitia.replay_parallel(model, :pitia_counter, %{
+               prefix: [],
+               workers: [[{"Increment", []}], [{"Increment", []}]]
+             })
+
+    assert %{status: :prefix_safe} = Pitia.monitor(model, [%{"count" => 0}, %{"count" => 1}])
+
+    assert %{status: :violated, index: 1} =
+             Pitia.monitor(model, [%{"count" => 2}, %{"count" => 1}])
+  end
+
   test "compile! includes diagnostics" do
     assert_raise ArgumentError, ~r/missing_constant/, fn ->
       Pitia.compile!(Path.expand("../fixtures/Queue.tla", __DIR__))

@@ -73,6 +73,7 @@ postcondition(
     #{state := Expected} = next_state(S, Result, Call),
     StateOK = matches(Expected, Observed),
     Invariants = pitia_model:invariants(M, Expected),
+    Temporal = pitia_monitor:step(M, Before, Expected),
     ReturnOK =
         case Call of
             {call, ?MODULE, execute, [Name, Args]} ->
@@ -85,7 +86,7 @@ postcondition(
             _ ->
                 true
         end,
-    OK = StateOK andalso Invariants =:= [] andalso ReturnOK,
+    OK = StateOK andalso Invariants =:= [] andalso Temporal =:= [] andalso ReturnOK,
     case OK of
         true ->
             ok;
@@ -102,6 +103,7 @@ postcondition(
                 expected => Expected,
                 observed => Observed,
                 invariants => Invariants,
+                temporal => Temporal,
                 return_value => Result,
                 return_ok => ReturnOK,
                 command => Call,
@@ -164,13 +166,10 @@ run_started(Model, Handle, Commands, Adapter) ->
                     expected => maps:get(initial, Model)
                 };
             true ->
-                {History, Final, Result} = proper_statem:run_commands(?MODULE, Commands),
-                #{
-                    status => Result,
-                    history => History,
-                    final => maps:get(state, Final),
-                    diagnostic => get(pitia_diagnostic)
-                }
+                case pitia_monitor:initial(Model, maps:get(initial, Model)) of
+                    [] -> run_checked(Commands);
+                    Failures -> #{status => temporal_violation, index => 0, failures => Failures}
+                end
         end
     after
         pitia_adapter:stop(Adapter, Handle)
@@ -182,3 +181,12 @@ matches(_, _) ->
     false.
 restore(Key, undefined) -> erase(Key);
 restore(Key, Value) -> put(Key, Value).
+
+run_checked(Commands) ->
+    {History, Final, Result} = proper_statem:run_commands(?MODULE, Commands),
+    #{
+        status => Result,
+        history => History,
+        final => maps:get(state, Final),
+        diagnostic => get(pitia_diagnostic)
+    }.
