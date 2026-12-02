@@ -18,7 +18,7 @@ calling project; Pitia itself uses it only in its test profile.
 
 > **Status:** initial 0.1.0 implementation. This is a bounded model-based testing tool
 > with sequential and parallel execution, not a complete TLA+ implementation or model checker.
-> The API and supported language subset may change before 1.0. Not yet published to Hex.
+> The API and supported language subset may change before 1.0.
 
 ---
 
