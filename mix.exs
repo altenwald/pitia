@@ -6,7 +6,7 @@ defmodule Pitia.MixProject do
       app: :pitia,
       build_path: "_build/mix",
       version: "0.1.1",
-      elixir: "~> 1.17",
+      elixir: "~> 1.19",
       erlc_paths: erlc_paths(),
       erlc_options: [:debug_info, :warnings_as_errors],
       test_paths: ["test/elixir"],

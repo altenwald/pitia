@@ -46,7 +46,8 @@ attempt, starts a fresh adapter instance and stops it in an `after` block.
 
 - Erlang/OTP **28+**; tested on OTP 29.
 - `rebar3` for Erlang projects.
-- Elixir **1.17+** and Mix for the Elixir API; tested on Elixir 1.20.
+- Elixir **1.19+** and Mix for the Elixir API. Tested with Elixir 1.19 / OTP 28
+  and Elixir 1.20 / OTP 29.
 - PropEr **1.5** in the consumer's test dependencies to execute properties.
 
 Compilation and model inspection work without PropEr. There is no Java, SANY,
@@ -81,7 +82,7 @@ coverage. Development tools are project plugins, not runtime dependencies.
 Add [Pitia](https://hex.pm/packages/pitia) and PropEr to the test profile:
 
 ```erlang
-{profiles, [{test, [{deps, [{pitia, "~> 0.1.1"}, {proper, "~> 1.5"}]}]}]}.
+{profiles, [{test, [{deps, [{pitia, "~> 0.1.0"}, {proper, "~> 1.5"}]}]}]}.
 ```
 
 ### Elixir (Mix)
@@ -96,6 +97,9 @@ defp deps do
   ]
 end
 ```
+
+If Hex does not have 0.1.1 yet, replace the Pitia entry with
+`{:pitia, github: "altenwald/pitia", only: :test}`.
 
 ### Local development
 
