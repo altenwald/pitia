@@ -71,29 +71,37 @@ rebar3 check
 mix format --check-formatted
 ```
 
-`rebar3 check` also checks for outdated Hex packages, which requires network
-access. Mix uses `_build/mix` so its artifacts do not interfere with rebar3 or
-Erlang coverage. Development tools are project plugins, not runtime dependencies.
+Mix uses `_build/mix` so its artifacts do not interfere with rebar3 or Erlang
+coverage. Development tools are project plugins, not runtime dependencies.
 
-## Using a local checkout
+## Installation
 
-Until a release is published, an Elixir consumer can use:
+### Erlang (rebar3)
+
+Add [Pitia](https://hex.pm/packages/pitia) and PropEr to the test profile:
+
+```erlang
+{profiles, [{test, [{deps, [{pitia, "~> 0.1.0"}, {proper, "~> 1.5"}]}]}]}.
+```
+
+### Elixir (Mix)
+
+Hex 0.1.0 does not include the Elixir API. Use the GitHub repository for now:
 
 ```elixir
 defp deps do
   [
-    {:pitia, path: "../pitia", only: :test},
+    {:pitia, github: "altenwald/pitia", branch: "main", only: :test},
     {:proper, "~> 1.5", only: :test}
   ]
 end
 ```
 
-For rebar3, place or link the Pitia checkout at `_checkouts/pitia`, and declare
-`pitia` and PropEr in the test profile:
+### Local development
 
-```erlang
-{profiles, [{test, [{deps, [pitia, {proper, "~> 1.5"}]}]}]}.
-```
+To use a local checkout, set Pitia's Mix dependency to
+`{:pitia, path: "../pitia", only: :test}` or link the checkout at
+`_checkouts/pitia` with rebar3.
 
 ## The specification
 
