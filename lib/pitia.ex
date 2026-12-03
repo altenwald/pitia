@@ -25,10 +25,10 @@ defmodule Pitia do
     do: :pitia.property(model, adapter, Map.new(options))
 
   @doc "Checks a compiled model using PropEr options."
-  def check(model, adapter, options \\ []), do: :pitia.check(model, adapter, options)
+  defdelegate check(model, adapter, options \\ []), to: :pitia
 
   @doc "Replays a list of {action_name, arguments} pairs and returns a diagnostic report."
-  def replay(model, adapter, actions), do: :pitia.replay(model, adapter, actions)
+  defdelegate replay(model, adapter, actions), to: :pitia
   @doc "Checks with separate execution options (such as mode: :parallel) and PropEr options."
   def check(model, adapter, execution_options, proper_options),
     do: :pitia.check(model, adapter, Map.new(execution_options), proper_options)
@@ -38,8 +38,8 @@ defmodule Pitia do
     do: :pitia.replay_parallel(model, adapter, testcase, Map.new(options))
 
   @doc "Converts a PropEr parallel counterexample into the public replay format."
-  def parallel_actions(testcase), do: :pitia.parallel_actions(testcase)
+  defdelegate parallel_actions(testcase), to: :pitia
 
   @doc "Monitors selected temporal safety properties over a finite list of observed states."
-  def monitor(model, states), do: :pitia.monitor(model, states)
+  defdelegate monitor(model, states), to: :pitia
 end
