@@ -16,7 +16,7 @@ The native lexer, parser, compiler, and evaluator are written in Erlang. Both
 language APIs use the same model and execution engine. PropEr is supplied by the
 calling project; Pitia itself uses it only in its test profile.
 
-> **Status:** initial 0.1.0 implementation. This is a bounded model-based testing tool
+> **Status:** early 0.1.x implementation. This is a bounded model-based testing tool
 > with sequential and parallel execution, not a complete TLA+ implementation or model checker.
 > The API and supported language subset may change before 1.0.
 
@@ -81,17 +81,17 @@ coverage. Development tools are project plugins, not runtime dependencies.
 Add [Pitia](https://hex.pm/packages/pitia) and PropEr to the test profile:
 
 ```erlang
-{profiles, [{test, [{deps, [{pitia, "~> 0.1.0"}, {proper, "~> 1.5"}]}]}]}.
+{profiles, [{test, [{deps, [{pitia, "~> 0.1.1"}, {proper, "~> 1.5"}]}]}]}.
 ```
 
 ### Elixir (Mix)
 
-Hex 0.1.0 does not include the Elixir API. Use the GitHub repository for now:
+Use Pitia 0.1.1 or later for the Elixir API:
 
 ```elixir
 defp deps do
   [
-    {:pitia, github: "altenwald/pitia", branch: "main", only: :test},
+    {:pitia, "~> 0.1.1", only: :test},
     {:proper, "~> 1.5", only: :test}
   ]
 end
